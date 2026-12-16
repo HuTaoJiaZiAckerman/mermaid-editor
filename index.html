@@ -955,26 +955,59 @@
       return preview.querySelector('svg');
     }
 
-    function exportSvg() {
-      try {
-        const svg = getSvgElement();
-        if (!svg) { showToast('没有可导出的图表'); return; }
+    function renderForExport(code) {
+      return new Promise((resolve, reject) => {
+        const id = `mermaid-export-${Date.now()}`;
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: 'default',
+          securityLevel: 'loose',
+          fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+        });
+        mermaid.render(id, code).then(({ svg }) => {
+          resolve(svg);
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: getMermaidTheme(),
+            securityLevel: 'loose',
+            fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+          });
+        }).catch(reject);
+      });
+    }
 
-        const clone = svg.cloneNode(true);
-        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+    function prepareExportSvg(svgStr) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = svgStr;
+      const svg = tmp.querySelector('svg');
+      if (!svg) return null;
 
-        if (!clone.getAttribute('width')) {
-          const box = svg.getBBox ? svg.getBBox() : null;
-          if (box) {
-            clone.setAttribute('width', Math.ceil(box.width + box.x));
-            clone.setAttribute('height', Math.ceil(box.height + box.y));
-          }
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+
+      if (!svg.getAttribute('width') || svg.getAttribute('width') === '100%') {
+        const box = svg.getBBox ? svg.getBBox() : null;
+        if (box) {
+          svg.setAttribute('width', Math.ceil(box.width + box.x));
+          svg.setAttribute('height', Math.ceil(box.height + box.y));
         }
+      }
 
-        const serializer = new XMLSerializer();
-        const svgStr = serializer.serializeToString(clone);
-        const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const serializer = new XMLSerializer();
+      return serializer.serializeToString(svg);
+    }
+
+    async function exportSvg() {
+      try {
+        const code = editor.value.trim();
+        if (!code) { showToast('没有可导出的图表'); return; }
+
+        showToast('正在生成 SVG...');
+        const svgStr = await renderForExport(code);
+        const finalStr = prepareExportSvg(svgStr);
+        if (!finalStr) { showToast('SVG 生成失败'); return; }
+
+        const blob = new Blob([finalStr], { type: 'image/svg+xml;charset=utf-8' });
         downloadBlob(blob, 'mermaid-diagram.svg');
         showToast('SVG 已导出');
       } catch (e) {
@@ -983,60 +1016,39 @@
       }
     }
 
-    function exportPdf() {
+    async function exportPdf() {
       try {
-        const svg = getSvgElement();
-        if (!svg) { showToast('没有可导出的图表'); return; }
+        const code = editor.value.trim();
+        if (!code) { showToast('没有可导出的图表'); return; }
 
         if (!window.jspdf || !window.jspdf.jsPDF) {
           showToast('PDF 库未加载，请稍后重试');
           return;
         }
 
-        const clone = svg.cloneNode(true);
-        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+        showToast('正在生成 PDF...');
+        const svgStr = await renderForExport(code);
 
-        // 移除 foreignObject（会导致 tainted canvas）
-        const foreignObjects = clone.querySelectorAll('foreignObject');
-        foreignObjects.forEach(fo => {
-          // 尝试用简单的 text 元素替代
-          const text = fo.textContent || '';
-          if (text.trim()) {
-            const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-            textEl.setAttribute('x', fo.getAttribute('x') || '0');
-            textEl.setAttribute('y', fo.getAttribute('y') || '0');
-            textEl.textContent = text;
-            fo.parentNode.replaceChild(textEl, fo);
-          } else {
-            fo.remove();
-          }
-        });
+        const tmp = document.createElement('div');
+        tmp.innerHTML = svgStr;
+        const svg = tmp.querySelector('svg');
+        if (!svg) { showToast('渲染失败'); return; }
 
-        // 移除样式中的外部引用
-        const styles = clone.querySelectorAll('style');
-        styles.forEach(style => {
-          style.textContent = style.textContent
-            .replace(/@import[^;]+;/g, '')
-            .replace(/url\([^)]+\)/g, '');
-        });
+        const width = parseFloat(svg.getAttribute('width')) || 800;
+        const height = parseFloat(svg.getAttribute('height')) || 600;
 
-        const bbox = svg.getBoundingClientRect();
-        const width = bbox.width || 800;
-        const height = bbox.height || 600;
-
-        clone.setAttribute('width', width);
-        clone.setAttribute('height', height);
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+        svg.setAttribute('width', width);
+        svg.setAttribute('height', height);
 
         const serializer = new XMLSerializer();
-        let svgStr = serializer.serializeToString(clone);
-        
-        // 清理外部引用
-        svgStr = svgStr
+        let cleanSvg = serializer.serializeToString(svg);
+        cleanSvg = cleanSvg
           .replace(/@import[^;]+;/g, '')
           .replace(/<foreignObject[^>]*>[\s\S]*?<\/foreignObject>/gi, '');
 
-        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const svgBlob = new Blob([cleanSvg], { type: 'image/svg+xml;charset=utf-8' });
         const url = URL.createObjectURL(svgBlob);
 
         const img = new Image();
@@ -1050,11 +1062,8 @@
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.scale(scale, scale);
-            
-            // 禁用图像平滑以保持清晰度
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
-            
             ctx.drawImage(img, 0, 0, width, height);
             URL.revokeObjectURL(url);
 
