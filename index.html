@@ -8,6 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.4/dist/svg2pdf.umd.min.js"></script>
   <style>
     :root,
     [data-theme="dark"] {
@@ -988,17 +989,6 @@
         return { svgStr: null, width: 0, height: 0 };
       }
 
-      // 清理可能导致 tainted canvas 的元素
-      const foreignObjects = svg.querySelectorAll('foreignObject');
-      foreignObjects.forEach(fo => fo.remove());
-
-      const styles = svg.querySelectorAll('style');
-      styles.forEach(style => {
-        style.textContent = style.textContent
-          .replace(/@import[^;]+;/g, '')
-          .replace(/url\([^)]+\)/g, '');
-      });
-
       const viewBox = svg.getAttribute('viewBox');
       let width, height;
 
@@ -1012,7 +1002,7 @@
         height = box.height + box.y;
       }
 
-      // 添加一些内边距防止文字被裁剪
+      // 添加内边距防止文字被裁剪
       const padding = 20;
       width = Math.ceil(width + padding * 2);
       height = Math.ceil(height + padding * 2);
@@ -1023,13 +1013,7 @@
       svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
 
       const serializer = new XMLSerializer();
-      let result = serializer.serializeToString(svg);
-      
-      // 再次清理确保没有外部引用
-      result = result
-        .replace(/@import[^;]+;/g, '')
-        .replace(/<foreignObject[^>]*>[\s\S]*?<\/foreignObject>/gi, '');
-
+      const result = serializer.serializeToString(svg);
       document.body.removeChild(container);
       return { svgStr: result, width, height };
     }
@@ -1065,47 +1049,51 @@
 
         showToast('正在生成 PDF...');
         const svgStr = await renderForExport(code);
-        const { svgStr: cleanSvg, width, height } = measureSvg(svgStr);
-        if (!cleanSvg) { showToast('渲染失败'); return; }
 
-        const svgBlob = new Blob([cleanSvg], { type: 'image/svg+xml;charset=utf-8' });
-        const url = URL.createObjectURL(svgBlob);
+        // 将 SVG 插入 DOM 以便 svg2pdf.js 处理
+        const container = document.createElement('div');
+        container.style.cssText = 'position:absolute;left:-9999px;top:-9999px;visibility:hidden;';
+        container.innerHTML = svgStr;
+        document.body.appendChild(container);
 
-        const img = new Image();
-        img.onload = function () {
-          try {
-            const canvas = document.createElement('canvas');
-            const scale = 2;
-            canvas.width = width * scale;
-            canvas.height = height * scale;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.scale(scale, scale);
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(img, 0, 0, width, height);
-            URL.revokeObjectURL(url);
+        const svg = container.querySelector('svg');
+        if (!svg) {
+          document.body.removeChild(container);
+          showToast('渲染失败');
+          return;
+        }
 
-            const { jsPDF } = window.jspdf;
-            const orientation = width > height ? 'landscape' : 'portrait';
-            const pdfW = width / 72 * 25.4;
-            const pdfH = height / 72 * 25.4;
-            const pdf = new jsPDF({ orientation, unit: 'mm', format: [pdfW, pdfH] });
-            pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pdfW, pdfH);
-            pdf.save('mermaid-diagram.pdf');
-            showToast('PDF 已导出');
-          } catch (e) {
-            console.error('PDF generation error:', e);
-            showToast('PDF 生成失败: ' + e.message);
-            try { URL.revokeObjectURL(url); } catch(_) {}
-          }
-        };
-        img.onerror = function () {
-          URL.revokeObjectURL(url);
-          showToast('PDF 导出失败，请尝试 SVG');
-        };
-        img.src = url;
+        const viewBox = svg.getAttribute('viewBox');
+        let width, height;
+        if (viewBox) {
+          const parts = viewBox.split(/[\s,]+/).map(Number);
+          width = parts[2];
+          height = parts[3];
+        } else {
+          const box = svg.getBBox();
+          width = box.width + box.x;
+          height = box.height + box.y;
+        }
+
+        const padding = 20;
+        width = Math.ceil(width + padding * 2);
+        height = Math.ceil(height + padding * 2);
+
+        svg.setAttribute('width', width);
+        svg.setAttribute('height', height);
+        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+
+        const { jsPDF } = window.jspdf;
+        const orientation = width > height ? 'landscape' : 'portrait';
+        const pdfW = width / 72 * 25.4;
+        const pdfH = height / 72 * 25.4;
+        const pdf = new jsPDF({ orientation, unit: 'mm', format: [pdfW, pdfH] });
+
+        await pdf.svg(svg, { x: 0, y: 0, width: pdfW, height: pdfH });
+        pdf.save('mermaid-diagram.pdf');
+        document.body.removeChild(container);
+        showToast('PDF 已导出');
       } catch (e) {
         console.error('PDF export error:', e);
         showToast('PDF 导出失败: ' + e.message);
