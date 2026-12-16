@@ -976,25 +976,62 @@
       });
     }
 
-    function prepareExportSvg(svgStr) {
-      const tmp = document.createElement('div');
-      tmp.innerHTML = svgStr;
-      const svg = tmp.querySelector('svg');
-      if (!svg) return null;
+    function measureSvg(svgStr) {
+      const container = document.createElement('div');
+      container.style.cssText = 'position:absolute;left:-9999px;top:-9999px;visibility:hidden;';
+      container.innerHTML = svgStr;
+      document.body.appendChild(container);
 
+      const svg = container.querySelector('svg');
+      if (!svg) {
+        document.body.removeChild(container);
+        return { svgStr: null, width: 0, height: 0 };
+      }
+
+      // 清理可能导致 tainted canvas 的元素
+      const foreignObjects = svg.querySelectorAll('foreignObject');
+      foreignObjects.forEach(fo => fo.remove());
+
+      const styles = svg.querySelectorAll('style');
+      styles.forEach(style => {
+        style.textContent = style.textContent
+          .replace(/@import[^;]+;/g, '')
+          .replace(/url\([^)]+\)/g, '');
+      });
+
+      const viewBox = svg.getAttribute('viewBox');
+      let width, height;
+
+      if (viewBox) {
+        const parts = viewBox.split(/[\s,]+/).map(Number);
+        width = parts[2];
+        height = parts[3];
+      } else {
+        const box = svg.getBBox();
+        width = box.width + box.x;
+        height = box.height + box.y;
+      }
+
+      // 添加一些内边距防止文字被裁剪
+      const padding = 20;
+      width = Math.ceil(width + padding * 2);
+      height = Math.ceil(height + padding * 2);
+
+      svg.setAttribute('width', width);
+      svg.setAttribute('height', height);
       svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
 
-      if (!svg.getAttribute('width') || svg.getAttribute('width') === '100%') {
-        const box = svg.getBBox ? svg.getBBox() : null;
-        if (box) {
-          svg.setAttribute('width', Math.ceil(box.width + box.x));
-          svg.setAttribute('height', Math.ceil(box.height + box.y));
-        }
-      }
-
       const serializer = new XMLSerializer();
-      return serializer.serializeToString(svg);
+      let result = serializer.serializeToString(svg);
+      
+      // 再次清理确保没有外部引用
+      result = result
+        .replace(/@import[^;]+;/g, '')
+        .replace(/<foreignObject[^>]*>[\s\S]*?<\/foreignObject>/gi, '');
+
+      document.body.removeChild(container);
+      return { svgStr: result, width, height };
     }
 
     async function exportSvg() {
@@ -1004,7 +1041,7 @@
 
         showToast('正在生成 SVG...');
         const svgStr = await renderForExport(code);
-        const finalStr = prepareExportSvg(svgStr);
+        const { svgStr: finalStr } = measureSvg(svgStr);
         if (!finalStr) { showToast('SVG 生成失败'); return; }
 
         const blob = new Blob([finalStr], { type: 'image/svg+xml;charset=utf-8' });
@@ -1028,25 +1065,8 @@
 
         showToast('正在生成 PDF...');
         const svgStr = await renderForExport(code);
-
-        const tmp = document.createElement('div');
-        tmp.innerHTML = svgStr;
-        const svg = tmp.querySelector('svg');
-        if (!svg) { showToast('渲染失败'); return; }
-
-        const width = parseFloat(svg.getAttribute('width')) || 800;
-        const height = parseFloat(svg.getAttribute('height')) || 600;
-
-        svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
-        svg.setAttribute('width', width);
-        svg.setAttribute('height', height);
-
-        const serializer = new XMLSerializer();
-        let cleanSvg = serializer.serializeToString(svg);
-        cleanSvg = cleanSvg
-          .replace(/@import[^;]+;/g, '')
-          .replace(/<foreignObject[^>]*>[\s\S]*?<\/foreignObject>/gi, '');
+        const { svgStr: cleanSvg, width, height } = measureSvg(svgStr);
+        if (!cleanSvg) { showToast('渲染失败'); return; }
 
         const svgBlob = new Blob([cleanSvg], { type: 'image/svg+xml;charset=utf-8' });
         const url = URL.createObjectURL(svgBlob);
