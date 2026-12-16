@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mermaid 流程图编辑器</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root,
+    [data-theme="dark"] {
+      --bg: #1e1e2e;
+      --sidebar-bg: #181825;
+      --titlebar-bg: #181825;
+      --editor-bg: #1e1e2e;
+      --tab-bg: #181825;
+      --border: #313244;
+      --text: #cdd6f4;
+      --text-secondary: #6c7086;
+      --hover: #2a2b3d;
+      --active: #313244;
+      --accent: #89b4fa;
+      --accent-hover: #a4c4fb;
+      --green: #a6e3a1;
+      --red: #f38ba8;
+      --yellow: #f9e2af;
+      --peach: #fab387;
+      --mauve: #cba6f7;
+      --surface0: #313244;
+      --surface1: #45475a;
+      --surface2: #585b70;
+      --input-bg: #1e1e2e;
+      --shadow: rgba(0, 0, 0, 0.15);
+      --preview-card-bg: #ffffff;
+      --preview-card-shadow: 0 4px 24px rgba(0, 0, 0, 0.2);
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+    }
+
+    [data-theme="light"] {
+      --bg: #ffffff;
+      --sidebar-bg: #f5f5f7;
+      --titlebar-bg: #f5f5f7;
+      --editor-bg: #ffffff;
+      --tab-bg: #e8e8ed;
+      --border: #d1d1d6;
+      --text: #1d1d1f;
+      --text-secondary: #86868b;
+      --hover: #e8e8ed;
+      --active: #d1d1d6;
+      --accent: #007aff;
+      --accent-hover: #0056b3;
+      --green: #34c759;
+      --red: #ff3b30;
+      --yellow: #ff9500;
+      --peach: #ff6b35;
+      --mauve: #af52de;
+      --surface0: #e8e8ed;
+      --surface1: #d1d1d6;
+      --surface2: #86868b;
+      --input-bg: #ffffff;
+      --shadow: rgba(0, 0, 0, 0.08);
+      --preview-card-bg: #f5f5f7;
+      --preview-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 14px;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      transition: background 0.3s, color 0.3s;
+    }
+
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 5px;
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--text-secondary);
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    ::selection { background: var(--accent); color: white; }
+    button { font-family: inherit; }
+
+    /* ===== App Shell ===== */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    /* ===== Title Bar (macOS style) ===== */
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 44px;
+      padding: 0 16px;
+      background: var(--titlebar-bg);
+      border-bottom: 1px solid var(--border);
+      user-select: none;
+      flex-shrink: 0;
+      transition: background 0.3s, border-color 0.3s;
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .traffic-lights {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .traffic-light {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      position: relative;
+      transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .traffic-light.red { background: #ff5f57; }
+    .traffic-light.yellow { background: #febc2e; }
+    .traffic-light.green { background: #28c840; }
+
+    .traffic-lights:hover .traffic-light.red::after { content: ''; position: absolute; inset: 3px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6'%3E%3Cpath d='M0 0L6 6M6 0L0 6' stroke='%234d0000' stroke-width='1.2'/%3E%3C/svg%3E") center/contain no-repeat; }
+    .traffic-lights:hover .traffic-light.yellow::after { content: ''; position: absolute; inset: 3px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6'%3E%3Cpath d='M0 2h6v2H0z' fill='%23664700'/%3E%3C/svg%3E") center/contain no-repeat; }
+    .traffic-lights:hover .traffic-light.green::after { content: ''; position: absolute; inset: 3px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6'%3E%3Cpath d='M0 0h2v6H0zM4 0h2v6H4z' fill='%23006600'/%3E%3C/svg%3E") center/contain no-repeat; }
+
+    .titlebar-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: 0.3px;
+    }
+
+    .titlebar-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+      padding: 4px 8px;
+      background: var(--hover);
+      border-radius: var(--radius-sm);
+    }
+
+    .titlebar-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .titlebar-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .titlebar-btn:hover {
+      background: var(--hover);
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+
+    .titlebar-btn svg { width: 16px; height: 16px; }
+
+    .titlebar-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--border);
+      margin: 0 8px;
+    }
+
+    /* ===== Toolbar ===== */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 40px;
+      padding: 0 12px;
+      background: var(--tab-bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      transition: background 0.3s, border-color 0.3s;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .toolbar-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      white-space: nowrap;
+    }
+
+    .toolbar-btn:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    .toolbar-btn.accent {
+      background: var(--accent);
+      color: #1e1e2e;
+      font-weight: 600;
+    }
+
+    .toolbar-btn.accent:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 2px 8px var(--shadow);
+    }
+
+    .toolbar-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+    .toolbar-separator {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
+      margin: 0 6px;
+    }
+
+    /* ===== Main Layout ===== */
+    .app-main {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-editor {
+      width: 45%;
+      min-width: 320px;
+      background: var(--editor-bg);
+    }
+
+    .panel-preview {
+      flex: 1;
+      min-width: 320px;
+      background: var(--bg);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: var(--tab-bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      min-height: 36px;
+      transition: background 0.3s, border-color 0.3s;
+    }
+
+    .panel-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-secondary);
+    }
+
+    .panel-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--surface0);
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    /* ===== Split Bar ===== */
+    .split-bar {
+      width: 6px;
+      background: var(--border);
+      cursor: col-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+
+    .split-bar:hover,
+    .split-bar.dragging {
+      background: var(--accent);
+    }
+
+    .split-bar .handle-dots {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .split-bar .handle-dots span {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--text-secondary);
+      transition: background 0.2s;
+    }
+
+    .split-bar:hover .handle-dots span,
+    .split-bar.dragging .handle-dots span {
+      background: white;
+    }
+
+    /* ===== Editor ===== */
+    .editor-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #editor {
+      width: 100%;
+      height: 100%;
+      background: var(--editor-bg);
+      color: var(--text);
+      border: none;
+      outline: none;
+      resize: none;
+      padding: 16px 20px;
+      font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+      font-size: 13px;
+      line-height: 1.7;
+      tab-size: 2;
+      white-space: pre;
+      overflow: auto;
+      transition: background 0.3s, color 0.3s;
+    }
+
+    #editor::placeholder { color: var(--surface2); }
+
+    #editor:focus {
+      box-shadow: inset 0 0 0 1px rgba(137, 180, 250, 0.15);
+    }
+
+    /* ===== Preview ===== */
+    .preview-wrap {
+      flex: 1;
+      overflow: auto;
+      background: var(--bg);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 28px;
+    }
+
+    .preview-inner {
+      background: var(--preview-card-bg);
+      border-radius: var(--radius-lg);
+      padding: 32px;
+      max-width: 100%;
+      box-shadow: var(--preview-card-shadow);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    .preview-inner svg {
+      max-width: 100%;
+      height: auto;
+    }
+
+    .preview-error {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 40px 20px;
+      text-align: center;
+    }
+
+    .preview-error svg {
+      width: 36px;
+      height: 36px;
+      color: var(--red);
+      opacity: 0.8;
+    }
+
+    .preview-error .error-msg {
+      font-size: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      background: rgba(243, 139, 168, 0.1);
+      color: var(--red);
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(243, 139, 168, 0.2);
+      max-width: 90%;
+      word-break: break-word;
+    }
+
+    .preview-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      color: var(--text-secondary);
+      padding: 60px 20px;
+      text-align: center;
+    }
+
+    .preview-placeholder svg {
+      width: 44px;
+      height: 44px;
+      opacity: 0.35;
+    }
+
+    .preview-placeholder p {
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    /* ===== Templates Dropdown ===== */
+    .templates-wrap { position: relative; }
+
+    .templates-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      background: var(--sidebar-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 6px;
+      min-width: 210px;
+      z-index: 100;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      display: none;
+      animation: menuIn 0.15s ease;
+      transition: background 0.3s, border-color 0.3s;
+    }
+
+    @keyframes menuIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .templates-menu.open { display: block; }
+
+    .template-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 7px 12px;
+      border: none;
+      background: none;
+      color: var(--text);
+      font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+      border-radius: var(--radius-sm);
+      transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .template-item:hover {
+      background: var(--hover);
+    }
+
+    .template-item .tpl-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+
+    .template-item .tpl-name {
+      flex: 1;
+      font-weight: 500;
+    }
+
+    .template-item .tpl-desc {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* ===== Status Bar ===== */
+    .statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 26px;
+      padding: 0 14px;
+      background: var(--accent);
+      color: white;
+      font-size: 12px;
+      user-select: none;
+      font-weight: 500;
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+
+    .statusbar-left,
+    .statusbar-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .statusbar-item {
+      opacity: 0.95;
+      transition: opacity 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .statusbar-item:hover { opacity: 1; }
+
+    .status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .status-dot.ok { background: var(--green); box-shadow: 0 0 6px rgba(166, 227, 161, 0.4); }
+    .status-dot.err { background: var(--red); box-shadow: 0 0 6px rgba(243, 139, 168, 0.4); }
+
+    /* ===== Toast ===== */
+    .toast {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--surface0);
+      color: var(--text);
+      padding: 8px 18px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      z-index: 200;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 768px) {
+      .app-main { flex-direction: column; }
+      .panel-editor { width: 100%; min-width: 0; height: 45%; }
+      .panel-preview { min-width: 0; }
+      .split-bar { display: none; }
+      .titlebar-subtitle { display: none; }
+      .toolbar-btn span { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Title Bar -->
+    <div class="titlebar">
+      <div class="titlebar-left">
+        <div class="traffic-lights">
+          <button class="traffic-light red" title="关闭"></button>
+          <button class="traffic-light yellow" title="最小化"></button>
+          <button class="traffic-light green" title="全屏"></button>
+        </div>
+        <span class="titlebar-title">Mermaid 编辑器</span>
+        <span class="titlebar-subtitle">流程图 · 时序图 · 类图</span>
+      </div>
+      <div class="titlebar-right">
+        <button class="titlebar-btn" id="btnThemeToggle" title="切换主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <div class="templates-wrap">
+          <button class="toolbar-btn" id="btnTemplates">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span>模板</span>
+          </button>
+          <div class="templates-menu" id="templatesMenu">
+            <button class="template-item" data-template="flowchart">
+              <span class="tpl-icon" style="background:rgba(137,180,250,0.15);color:var(--accent)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 7h4M14 7v7"/></svg>
+              </span>
+              <span class="tpl-name">流程图</span>
+              <span class="tpl-desc">Flowchart</span>
+            </button>
+            <button class="template-item" data-template="sequence">
+              <span class="tpl-icon" style="background:rgba(166,227,161,0.15);color:var(--green)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="3" x2="6" y2="21"/><line x1="18" y1="3" x2="18" y2="21"/><path d="M6 8h12M18 14H6"/></svg>
+              </span>
+              <span class="tpl-name">时序图</span>
+              <span class="tpl-desc">Sequence</span>
+            </button>
+            <button class="template-item" data-template="classDiagram">
+              <span class="tpl-icon" style="background:rgba(203,166,247,0.15);color:var(--mauve)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
+              </span>
+              <span class="tpl-name">类图</span>
+              <span class="tpl-desc">Class</span>
+            </button>
+            <button class="template-item" data-template="stateDiagram">
+              <span class="tpl-icon" style="background:rgba(249,226,175,0.15);color:var(--yellow)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="6" r="2"/><circle cx="20" cy="18" r="2"/><path d="M6 7l4 3M14 14l4 3"/></svg>
+              </span>
+              <span class="tpl-name">状态图</span>
+              <span class="tpl-desc">State</span>
+            </button>
+            <button class="template-item" data-template="gantt">
+              <span class="tpl-icon" style="background:rgba(250,179,135,0.15);color:var(--peach)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="12" height="3" rx="1"/><rect x="6" y="10" width="15" height="3" rx="1"/><rect x="3" y="16" width="9" height="3" rx="1"/></svg>
+              </span>
+              <span class="tpl-name">甘特图</span>
+              <span class="tpl-desc">Gantt</span>
+            </button>
+            <button class="template-item" data-template="pie">
+              <span class="tpl-icon" style="background:rgba(243,139,168,0.15);color:var(--red)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+              </span>
+              <span class="tpl-name">饼图</span>
+              <span class="tpl-desc">Pie</span>
+            </button>
+            <button class="template-item" data-template="erDiagram">
+              <span class="tpl-icon" style="background:rgba(137,180,250,0.15);color:var(--accent)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="8" cy="12" rx="5" ry="8"/><ellipse cx="16" cy="12" rx="5" ry="8"/></svg>
+              </span>
+              <span class="tpl-name">ER 图</span>
+              <span class="tpl-desc">Entity Relation</span>
+            </button>
+            <button class="template-item" data-template="mindmap">
+              <span class="tpl-icon" style="background:rgba(166,227,161,0.15);color:var(--green)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><circle cx="5" cy="5" r="1.5"/><circle cx="19" cy="5" r="1.5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="19" r="1.5"/><path d="M10 10L6.5 6.5M14 10l3.5-3.5M10 14l-3.5 3.5M14 14l3.5 3.5"/></svg>
+              </span>
+              <span class="tpl-name">思维导图</span>
+              <span class="tpl-desc">Mindmap</span>
+            </button>
+          </div>
+        </div>
+        <div class="toolbar-separator"></div>
+        <button class="toolbar-btn" id="btnClear" title="清空编辑器">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>清空</span>
+        </button>
+      </div>
+      <div class="toolbar-group">
+        <button class="toolbar-btn" id="btnSvg" title="导出 SVG">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>SVG</span>
+        </button>
+        <button class="toolbar-btn accent" id="btnPdf" title="导出 PDF">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>PDF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="app-main">
+      <div class="panel panel-editor">
+        <div class="panel-header">
+          <span class="panel-label">编辑器</span>
+          <span class="panel-badge" id="charCount">0 字符</span>
+        </div>
+        <div class="editor-wrap">
+          <textarea id="editor" spellcheck="false" placeholder="在此输入 Mermaid 代码..."></textarea>
+        </div>
+      </div>
+      <div class="split-bar" id="splitBar">
+        <div class="handle-dots"><span></span><span></span><span></span></div>
+      </div>
+      <div class="panel panel-preview">
+        <div class="panel-header">
+          <span class="panel-label">预览</span>
+          <span class="panel-badge" id="renderTime">--</span>
+        </div>
+        <div class="preview-wrap" id="previewWrap">
+          <div class="preview-inner" id="preview"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Status Bar -->
+    <div class="statusbar">
+      <div class="statusbar-left">
+        <span class="statusbar-item"><span class="status-dot ok" id="statusDot"></span> <span id="statusText">就绪</span></span>
+      </div>
+      <div class="statusbar-right">
+        <span class="statusbar-item" id="statusChars">0 字符</span>
+        <span class="statusbar-item">Mermaid v11</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const editor = document.getElementById('editor');
+    const preview = document.getElementById('preview');
+    const previewWrap = document.getElementById('previewWrap');
+    const charCount = document.getElementById('charCount');
+    const renderTime = document.getElementById('renderTime');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const statusChars = document.getElementById('statusChars');
+    const toast = document.getElementById('toast');
+    const splitBar = document.getElementById('splitBar');
+    const panelEditor = document.querySelector('.panel-editor');
+
+    // Theme management
+    let currentTheme = localStorage.getItem('mermaid-theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', currentTheme);
+
+    function getMermaidTheme() {
+      return currentTheme === 'light' ? 'default' : 'dark';
+    }
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: getMermaidTheme(),
+      securityLevel: 'loose',
+      fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+    });
+
+    function toggleTheme() {
+      currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', currentTheme);
+      localStorage.setItem('mermaid-theme', currentTheme);
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: getMermaidTheme(),
+        securityLevel: 'loose',
+        fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+      });
+      renderDiagram();
+    }
+
+    document.getElementById('btnThemeToggle').addEventListener('click', toggleTheme);
+
+    const templates = {
+      flowchart: `graph TD
+    A[开始] --> B{条件判断}
+    B -->|是| C[执行操作A]
+    B -->|否| D[执行操作B]
+    C --> E[结束]
+    D --> E`,
+
+      sequence: `sequenceDiagram
+    participant 用户
+    participant 前端
+    participant 后端
+    participant 数据库
+
+    用户->>前端: 提交表单
+    前端->>后端: POST /api/data
+    后端->>数据库: 查询数据
+    数据库-->>后端: 返回结果
+    后端-->>前端: JSON 响应
+    前端-->>用户: 显示结果`,
+
+      classDiagram: `classDiagram
+    class Animal {
+        +String name
+        +int age
+        +makeSound() void
+    }
+    class Dog {
+        +String breed
+        +fetch() void
+    }
+    class Cat {
+        +bool isIndoor
+        +purr() void
+    }
+    Animal <|-- Dog
+    Animal <|-- Cat`,
+
+      stateDiagram: `stateDiagram-v2
+    [*] --> 待处理
+    待处理 --> 处理中: 开始处理
+    处理中 --> 已完成: 处理成功
+    处理中 --> 失败: 处理异常
+    失败 --> 待处理: 重试
+    已完成 --> [*]`,
+
+      gantt: `gantt
+    title 项目开发计划
+    dateFormat  YYYY-MM-DD
+    section 设计阶段
+    需求分析     :a1, 2024-01-01, 7d
+    UI设计       :a2, after a1, 5d
+    section 开发阶段
+    前端开发     :b1, after a2, 14d
+    后端开发     :b2, after a2, 14d
+    section 测试阶段
+    集成测试     :c1, after b1, 7d
+    上线部署     :c2, after c1, 3d`,
+
+      pie: `pie title 技术栈使用比例
+    "JavaScript" : 35
+    "Python" : 25
+    "TypeScript" : 20
+    "Go" : 12
+    "Rust" : 8`,
+
+      erDiagram: `erDiagram
+    CUSTOMER ||--o{ ORDER : places
+    ORDER ||--|{ LINE-ITEM : contains
+    CUSTOMER }|..|{ DELIVERY-ADDRESS : uses
+    LINE-ITEM {
+        int quantity
+        float price
+    }
+    CUSTOMER {
+        string name
+        string email
+    }`,
+
+      mindmap: `mindmap
+  root((项目规划))
+    前端
+      React
+      Vue
+      样式方案
+    后端
+      API设计
+      数据库
+      缓存
+    运维
+      CI/CD
+      监控
+      日志`,
+    };
+
+    let renderCounter = 0;
+    let debounceTimer = null;
+
+    function renderDiagram() {
+      const code = editor.value.trim();
+      const len = editor.value.length;
+      charCount.textContent = `${len} 字符`;
+      statusChars.textContent = `${len} 字符`;
+
+      if (!code) {
+        preview.innerHTML = `<div class="preview-placeholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          <p>在左侧编辑器中输入 Mermaid 代码<br>图表将在此处实时渲染</p>
+        </div>`;
+        statusDot.className = 'status-dot ok';
+        statusText.textContent = '就绪';
+        renderTime.textContent = '--';
+        return;
+      }
+
+      const id = `mermaid-${++renderCounter}`;
+      const t0 = performance.now();
+
+      try {
+        mermaid.render(id, code).then(({ svg, bindFunctions }) => {
+          const elapsed = (performance.now() - t0).toFixed(0);
+          preview.innerHTML = svg;
+          if (bindFunctions) bindFunctions(preview);
+          statusDot.className = 'status-dot ok';
+          statusText.textContent = '渲染成功';
+          renderTime.textContent = `${elapsed} ms`;
+        }).catch((err) => {
+          const elapsed = (performance.now() - t0).toFixed(0);
+          preview.innerHTML = `<div class="preview-error">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <div class="error-msg">${escapeHtml(err.message || String(err))}</div>
+          </div>`;
+          statusDot.className = 'status-dot err';
+          statusText.textContent = '语法错误';
+          renderTime.textContent = `${elapsed} ms`;
+        });
+      } catch (e) {
+        preview.innerHTML = `<div class="preview-error">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <div class="error-msg">${escapeHtml(e.message || String(e))}</div>
+        </div>`;
+        statusDot.className = 'status-dot err';
+        statusText.textContent = '渲染失败';
+      }
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function getSvgElement() {
+      return preview.querySelector('svg');
+    }
+
+    function exportSvg() {
+      const svg = getSvgElement();
+      if (!svg) { showToast('没有可导出的图表'); return; }
+
+      const clone = svg.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+
+      if (!clone.getAttribute('width')) {
+        const box = svg.getBBox ? svg.getBBox() : null;
+        if (box) {
+          clone.setAttribute('width', Math.ceil(box.width + box.x));
+          clone.setAttribute('height', Math.ceil(box.height + box.y));
+        }
+      }
+
+      const serializer = new XMLSerializer();
+      const svgStr = serializer.serializeToString(clone);
+      const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      downloadBlob(blob, 'mermaid-diagram.svg');
+      showToast('SVG 已导出');
+    }
+
+    function exportPdf() {
+      const svg = getSvgElement();
+      if (!svg) { showToast('没有可导出的图表'); return; }
+
+      const clone = svg.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+
+      const bbox = svg.getBoundingClientRect();
+      const width = bbox.width || 800;
+      const height = bbox.height || 600;
+
+      clone.setAttribute('width', width);
+      clone.setAttribute('height', height);
+
+      const serializer = new XMLSerializer();
+      const svgStr = serializer.serializeToString(clone);
+      const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      const img = new Image();
+      img.onload = function () {
+        const canvas = document.createElement('canvas');
+        const scale = 2;
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(url);
+
+        const { jsPDF } = window.jspdf;
+        const orientation = width > height ? 'landscape' : 'portrait';
+        const pdfW = width / 72 * 25.4;
+        const pdfH = height / 72 * 25.4;
+        const pdf = new jsPDF({ orientation, unit: 'mm', format: [pdfW, pdfH] });
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pdfW, pdfH);
+        pdf.save('mermaid-diagram.pdf');
+        showToast('PDF 已导出');
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        showToast('PDF 导出失败，请尝试 SVG');
+      };
+      img.src = url;
+    }
+
+    function downloadBlob(blob, filename) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
+    }
+
+    // ===== Split Bar Drag =====
+    let isDragging = false;
+    splitBar.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      splitBar.classList.add('dragging');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      const container = document.querySelector('.app-main');
+      const rect = container.getBoundingClientRect();
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      const clamped = Math.max(20, Math.min(80, pct));
+      panelEditor.style.width = `${clamped}%`;
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (!isDragging) return;
+      isDragging = false;
+      splitBar.classList.remove('dragging');
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    });
+
+    // ===== Editor Events =====
+    editor.addEventListener('input', () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(renderDiagram, 350);
+      const len = editor.value.length;
+      charCount.textContent = `${len} 字符`;
+      statusChars.textContent = `${len} 字符`;
+    });
+
+    editor.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        editor.value = editor.value.substring(0, start) + '  ' + editor.value.substring(end);
+        editor.selectionStart = editor.selectionEnd = start + 2;
+        editor.dispatchEvent(new Event('input'));
+      }
+    });
+
+    // ===== Button Events =====
+    document.getElementById('btnSvg').addEventListener('click', exportSvg);
+    document.getElementById('btnPdf').addEventListener('click', exportPdf);
+
+    document.getElementById('btnClear').addEventListener('click', () => {
+      editor.value = '';
+      editor.dispatchEvent(new Event('input'));
+      showToast('已清空');
+    });
+
+    const templatesMenu = document.getElementById('templatesMenu');
+    document.getElementById('btnTemplates').addEventListener('click', (e) => {
+      e.stopPropagation();
+      templatesMenu.classList.toggle('open');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.templates-wrap')) {
+        templatesMenu.classList.remove('open');
+      }
+    });
+
+    document.querySelectorAll('.template-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.template;
+        if (templates[key]) {
+          editor.value = templates[key];
+          editor.dispatchEvent(new Event('input'));
+          templatesMenu.classList.remove('open');
+          showToast(`已加载: ${btn.querySelector('.tpl-name').textContent}`);
+        }
+      });
+    });
+
+    // ===== Init =====
+    editor.value = templates.flowchart;
+    renderDiagram();
+  </script>
+</body>
+</html>
