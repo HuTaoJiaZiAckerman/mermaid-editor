@@ -1146,16 +1146,6 @@
         const code = editor.value.trim();
         if (!code) { showToast('没有可导出的图表'); return; }
 
-        if (!window.jspdf || !window.jspdf.jsPDF) {
-          showToast('PDF 库未加载，请稍后重试');
-          return;
-        }
-
-        if (!window.canvg) {
-          showToast('canvg 库未加载，请稍后重试');
-          return;
-        }
-
         showToast('正在生成 PDF...');
         
         const response = await fetch('/api/render/pdf', {
