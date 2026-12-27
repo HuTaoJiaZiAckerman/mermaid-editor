@@ -23,3 +23,6 @@ build/
 # Environment
 .env
 .env.local
+
+# Puppeteer
+.puppeteer_cache/

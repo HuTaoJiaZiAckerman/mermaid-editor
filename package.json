@@ -1,0 +1,16 @@
+{
+  "name": "mermaid-editor",
+  "version": "1.0.0",
+  "description": "Mermaid 流程图编辑器 - 实时预览 + 高质量 PDF/SVG 导出",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": ["mermaid", "diagram", "flowchart", "pdf", "svg"],
+  "license": "SEE LICENSE IN LICENSE",
+  "dependencies": {
+    "express": "^4.18.2",
+    "puppeteer": "^21.6.1"
+  }
+}
