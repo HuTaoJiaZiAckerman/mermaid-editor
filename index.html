@@ -415,6 +415,31 @@
       height: auto;
     }
 
+    /* ===== Mermaid SVG Styles ===== */
+    .preview-inner .node rect,
+    .preview-inner .node circle,
+    .preview-inner .node polygon {
+      stroke-width: 1.5px;
+    }
+
+    .preview-inner .edgePath .path {
+      stroke-width: 1.5px;
+    }
+
+    .preview-inner .arrowheadPath {
+      stroke-width: 1.5px;
+    }
+
+    .preview-inner .cluster rect {
+      stroke-width: 1px;
+      stroke-dasharray: 4 2;
+    }
+
+    .preview-inner .node .label {
+      font-family: 'Inter', 'Noto Sans SC', sans-serif;
+      font-size: 14px;
+    }
+
     /* ===== Zoom Controls ===== */
     .zoom-controls {
       position: absolute;
@@ -841,11 +866,60 @@
       return currentTheme === 'light' ? 'default' : 'dark';
     }
 
+    function getThemeVariables() {
+      if (currentTheme === 'dark') {
+        return {
+          // 深色主题 - Catppuccin Mocha
+          primaryColor: '#89b4fa',
+          primaryTextColor: '#cdd6f4',
+          primaryBorderColor: '#585b70',
+          lineColor: '#6c7086',
+          secondaryColor: '#a6e3a1',
+          tertiaryColor: '#cba6f7',
+          background: '#1e1e2e',
+          mainBkg: '#313244',
+          nodeBorder: '#585b70',
+          clusterBkg: '#181825',
+          titleColor: '#cdd6f4',
+          edgeLabelBackground: '#1e1e2e',
+          fontSize: '14px',
+          fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+        };
+      } else {
+        return {
+          // 浅色主题 - Apple System
+          primaryColor: '#007aff',
+          primaryTextColor: '#1d1d1f',
+          primaryBorderColor: '#d1d1d6',
+          lineColor: '#86868b',
+          secondaryColor: '#34c759',
+          tertiaryColor: '#af52de',
+          background: '#ffffff',
+          mainBkg: '#f5f5f7',
+          nodeBorder: '#d1d1d6',
+          clusterBkg: '#f5f5f7',
+          titleColor: '#1d1d1f',
+          edgeLabelBackground: '#ffffff',
+          fontSize: '14px',
+          fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+        };
+      }
+    }
+
     mermaid.initialize({
       startOnLoad: false,
       theme: getMermaidTheme(),
+      themeVariables: getThemeVariables(),
       securityLevel: 'loose',
       fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+      flowchart: {
+        curve: 'basis',
+        padding: 15,
+        nodeSpacing: 30,
+        rankSpacing: 50,
+        useMaxWidth: false,
+      },
+      arrowMarkerAbsolute: false,
     });
 
     function toggleTheme() {
@@ -855,8 +929,17 @@
       mermaid.initialize({
         startOnLoad: false,
         theme: getMermaidTheme(),
+        themeVariables: getThemeVariables(),
         securityLevel: 'loose',
         fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+        flowchart: {
+          curve: 'basis',
+          padding: 15,
+          nodeSpacing: 30,
+          rankSpacing: 50,
+          useMaxWidth: false,
+        },
+        arrowMarkerAbsolute: false,
       });
       renderDiagram();
     }
@@ -1036,16 +1119,34 @@
         mermaid.initialize({
           startOnLoad: false,
           theme: 'default',
+          themeVariables: getThemeVariables(),
           securityLevel: 'loose',
           fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+          flowchart: {
+            curve: 'basis',
+            padding: 15,
+            nodeSpacing: 30,
+            rankSpacing: 50,
+            useMaxWidth: false,
+          },
+          arrowMarkerAbsolute: false,
         });
         mermaid.render(id, code).then(({ svg }) => {
           resolve(svg);
           mermaid.initialize({
             startOnLoad: false,
             theme: getMermaidTheme(),
+            themeVariables: getThemeVariables(),
             securityLevel: 'loose',
             fontFamily: "'Inter', 'Noto Sans SC', sans-serif",
+            flowchart: {
+              curve: 'basis',
+              padding: 15,
+              nodeSpacing: 30,
+              rankSpacing: 50,
+              useMaxWidth: false,
+            },
+            arrowMarkerAbsolute: false,
           });
         }).catch(reject);
       });
