@@ -396,6 +396,7 @@
       align-items: flex-start;
       justify-content: center;
       padding: 28px;
+      position: relative;
     }
 
     .preview-inner {
@@ -404,12 +405,67 @@
       padding: 32px;
       max-width: 100%;
       box-shadow: var(--preview-card-shadow);
-      transition: background 0.3s, box-shadow 0.3s;
+      transition: background 0.3s, box-shadow 0.3s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      transform-origin: top center;
     }
 
     .preview-inner svg {
       max-width: 100%;
       height: auto;
+    }
+
+    /* ===== Zoom Controls ===== */
+    .zoom-controls {
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--sidebar-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 4px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      z-index: 10;
+    }
+
+    .zoom-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .zoom-btn:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    .zoom-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .zoom-btn svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .zoom-level {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      min-width: 40px;
+      text-align: center;
+      user-select: none;
     }
 
     .preview-error {
@@ -733,6 +789,18 @@
         </div>
         <div class="preview-wrap" id="previewWrap">
           <div class="preview-inner" id="preview"></div>
+          <div class="zoom-controls">
+            <button class="zoom-btn" id="zoomOut" title="缩小">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <span class="zoom-level" id="zoomLevel">100%</span>
+            <button class="zoom-btn" id="zoomIn" title="放大">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button class="zoom-btn" id="zoomReset" title="重置缩放">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1207,6 +1275,51 @@
     // ===== Init =====
     editor.value = templates.flowchart;
     renderDiagram();
+
+    // ===== Zoom Controls =====
+    let currentZoom = 1;
+    const zoomLevelEl = document.getElementById('zoomLevel');
+    const zoomInBtn = document.getElementById('zoomIn');
+    const zoomOutBtn = document.getElementById('zoomOut');
+    const zoomResetBtn = document.getElementById('zoomReset');
+
+    function updateZoom() {
+      preview.style.transform = `scale(${currentZoom})`;
+      zoomLevelEl.textContent = `${Math.round(currentZoom * 100)}%`;
+      zoomOutBtn.disabled = currentZoom <= 0.25;
+      zoomInBtn.disabled = currentZoom >= 3;
+    }
+
+    zoomInBtn.addEventListener('click', () => {
+      if (currentZoom < 3) {
+        currentZoom = Math.min(3, currentZoom + 0.1);
+        updateZoom();
+      }
+    });
+
+    zoomOutBtn.addEventListener('click', () => {
+      if (currentZoom > 0.25) {
+        currentZoom = Math.max(0.25, currentZoom - 0.1);
+        updateZoom();
+      }
+    });
+
+    zoomResetBtn.addEventListener('click', () => {
+      currentZoom = 1;
+      updateZoom();
+    });
+
+    // Mouse wheel zoom
+    previewWrap.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.1 : 0.1;
+        currentZoom = Math.max(0.25, Math.min(3, currentZoom + delta));
+        updateZoom();
+      }
+    }, { passive: false });
+
+    updateZoom();
   </script>
 </body>
 </html>
