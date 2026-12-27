@@ -1309,10 +1309,22 @@
       updateZoom();
     });
 
-    // Mouse wheel zoom
+    // Mouse wheel zoom - 直接在预览内容上监听
+    preview.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        const delta = e.deltaY > 0 ? -0.1 : 0.1;
+        currentZoom = Math.max(0.25, Math.min(3, currentZoom + delta));
+        updateZoom();
+      }
+    }, { passive: false });
+
+    // 也在 wrap 上监听，确保能捕获
     previewWrap.addEventListener('wheel', (e) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
+        e.stopPropagation();
         const delta = e.deltaY > 0 ? -0.1 : 0.1;
         currentZoom = Math.max(0.25, Math.min(3, currentZoom + delta));
         updateZoom();
