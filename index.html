@@ -390,23 +390,24 @@
     /* ===== Preview ===== */
     .preview-wrap {
       flex: 1;
-      overflow: auto;
+      overflow: hidden;
       background: var(--bg);
-      display: flex;
-      align-items: flex-start;
-      justify-content: center;
-      padding: 28px;
       position: relative;
+      cursor: grab;
+    }
+
+    .preview-wrap:active {
+      cursor: grabbing;
     }
 
     .preview-inner {
       background: var(--preview-card-bg);
       border-radius: var(--radius-lg);
       padding: 32px;
-      max-width: 100%;
       box-shadow: var(--preview-card-shadow);
-      transition: background 0.3s, box-shadow 0.3s, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-      transform-origin: top center;
+      transition: background 0.3s, box-shadow 0.3s;
+      transform-origin: 0 0;
+      will-change: transform;
     }
 
     .preview-inner svg {
@@ -988,6 +989,11 @@
           statusDot.className = 'status-dot ok';
           statusText.textContent = '渲染成功';
           renderTime.textContent = `${elapsed} ms`;
+          // 重置视图
+          scale = 1;
+          translateX = 0;
+          translateY = 0;
+          updateTransform();
         }).catch((err) => {
           const elapsed = (performance.now() - t0).toFixed(0);
           preview.innerHTML = `<div class="preview-error">
@@ -1276,62 +1282,98 @@
     editor.value = templates.flowchart;
     renderDiagram();
 
-    // ===== Zoom Controls =====
-    let currentZoom = 1;
+    // ===== Pan & Zoom =====
+    let scale = 1;
+    let translateX = 0;
+    let translateY = 0;
+    let isPanning = false;
+    let panStartX = 0;
+    let panStartY = 0;
+
     const zoomLevelEl = document.getElementById('zoomLevel');
     const zoomInBtn = document.getElementById('zoomIn');
     const zoomOutBtn = document.getElementById('zoomOut');
     const zoomResetBtn = document.getElementById('zoomReset');
 
-    function updateZoom() {
-      preview.style.transform = `scale(${currentZoom})`;
-      zoomLevelEl.textContent = `${Math.round(currentZoom * 100)}%`;
-      zoomOutBtn.disabled = currentZoom <= 0.25;
-      zoomInBtn.disabled = currentZoom >= 3;
+    function updateTransform() {
+      preview.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+      zoomLevelEl.textContent = `${Math.round(scale * 100)}%`;
+      zoomOutBtn.disabled = scale <= 0.25;
+      zoomInBtn.disabled = scale >= 3;
     }
 
+    function centerPreview() {
+      const wrapRect = previewWrap.getBoundingClientRect();
+      const previewRect = preview.getBoundingClientRect();
+      translateX = (wrapRect.width - previewRect.width * scale) / 2;
+      translateY = (wrapRect.height - previewRect.height * scale) / 2;
+      updateTransform();
+    }
+
+    // 滚轮缩放 - 以鼠标位置为中心
+    previewWrap.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const rect = previewWrap.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      const delta = e.deltaY > 0 ? -0.08 : 0.08;
+      const newScale = Math.max(0.25, Math.min(3, scale + delta));
+      const ratio = newScale / scale;
+
+      // 以鼠标位置为中心缩放
+      translateX = mouseX - ratio * (mouseX - translateX);
+      translateY = mouseY - ratio * (mouseY - translateY);
+      scale = newScale;
+
+      updateTransform();
+    }, { passive: false });
+
+    // 鼠标拖拽平移
+    previewWrap.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return; // 只响应左键
+      isPanning = true;
+      panStartX = e.clientX - translateX;
+      panStartY = e.clientY - translateY;
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      translateX = e.clientX - panStartX;
+      translateY = e.clientY - panStartY;
+      updateTransform();
+    });
+
+    document.addEventListener('mouseup', () => {
+      isPanning = false;
+    });
+
+    // 按钮控制
     zoomInBtn.addEventListener('click', () => {
-      if (currentZoom < 3) {
-        currentZoom = Math.min(3, currentZoom + 0.1);
-        updateZoom();
+      if (scale < 3) {
+        scale = Math.min(3, scale + 0.1);
+        updateTransform();
       }
     });
 
     zoomOutBtn.addEventListener('click', () => {
-      if (currentZoom > 0.25) {
-        currentZoom = Math.max(0.25, currentZoom - 0.1);
-        updateZoom();
+      if (scale > 0.25) {
+        scale = Math.max(0.25, scale - 0.1);
+        updateTransform();
       }
     });
 
     zoomResetBtn.addEventListener('click', () => {
-      currentZoom = 1;
-      updateZoom();
+      scale = 1;
+      translateX = 0;
+      translateY = 0;
+      updateTransform();
     });
 
-    // Mouse wheel zoom - 直接在预览内容上监听
-    preview.addEventListener('wheel', (e) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        const delta = e.deltaY > 0 ? -0.1 : 0.1;
-        currentZoom = Math.max(0.25, Math.min(3, currentZoom + delta));
-        updateZoom();
-      }
-    }, { passive: false });
-
-    // 也在 wrap 上监听，确保能捕获
-    previewWrap.addEventListener('wheel', (e) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        const delta = e.deltaY > 0 ? -0.1 : 0.1;
-        currentZoom = Math.max(0.25, Math.min(3, currentZoom + delta));
-        updateZoom();
-      }
-    }, { passive: false });
-
-    updateZoom();
+    updateTransform();
   </script>
 </body>
 </html>
